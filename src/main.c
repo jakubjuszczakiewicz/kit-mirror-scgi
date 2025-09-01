@@ -42,11 +42,9 @@
 
 #define HEADER_CONTENT_TYPE     "Content-Type: %s\r\n"
 #define HEADER_CONTENT_TYPE_PT  "Content-Type: text/plain\r\n"
-#define HEADER_CONTENT_LENGHT   "Content-Lenght: %llu\r\n"
+#define HEADER_CONTENT_LENGHT   "Content-Length: %llu\r\n"
 #define HEADER_ETAG             "ETag: \"%s\"\r\n"
 #define HEADER_X_KIT_SERVICE    "X-KIT-Service: kit-mirror-scgi/%s\r\n"
-
-// ToDo in v1.1.0: add support bytes ranges
 #define HEADER_ACCEPT_RANGES_NO "Accept-Ranges: none\r\n"
 #define HEADER_DIR_LOCATION     "Location: %s/\r\n"
 
@@ -414,8 +412,16 @@ static ssize_t getdir(const char * path, struct fileinfo ** output)
     memcpy(dirent_cache[dirent_cache_fill].name, ent->d_name, len + 1);
 
     strcpy(&fullpath[fullpath_len], ent->d_name);
-    get_fsize_and_mod_time(&ts, &dirent_cache[dirent_cache_fill].size,
+    int r = get_fsize_and_mod_time(&ts, &dirent_cache[dirent_cache_fill].size,
         fullpath);
+    if (ent->d_type == DT_LNK) {
+      if (r == 1) {
+        dirent_cache[dirent_cache_fill].type = DT_DIR;
+      } else if (r == 0) {
+        dirent_cache[dirent_cache_fill].type = DT_REG;
+      }
+    }
+
 #ifdef XATTR_OS
     xattr_get_values(fullpath, MAX_DESC_LENGTH,
         dirent_cache[dirent_cache_fill].xattr_desc,
@@ -469,8 +475,7 @@ static int response_dir(struct request_desc * desc, const char * path)
         "Status: 302 Found\r\n"
         HEADER_DIR_LOCATION
         HEADER_X_KIT_SERVICE
-        HEADER_CONTENT_LENGHT
-        "\r\n", desc->uri, version_str, (unsigned long long )0);
+        "\r\n", desc->uri, version_str);
       PRINTF_LOG("302 Found \"%s\" %c", desc->uri, desc->uri[urilen - 1]);
       return 0;
     }
@@ -1058,7 +1063,7 @@ static void usage(const char * argv0)
 
 int main(int argc, char * argv[])
 {
-  if (argc < 4) {
+  if (argc < 3) {
     usage(argv[0]);
   }
 
@@ -1075,7 +1080,7 @@ int main(int argc, char * argv[])
     }
   }
 
-  if (arg_start + 2 >= argc) {
+  if (arg_start + 1 >= argc) {
     usage(argv[0]);
   }
 
@@ -1094,7 +1099,7 @@ int main(int argc, char * argv[])
   } else
     usage(argv[0]);
 
-//  daemon(0, 0);
+  daemon(0, 0);
 
   if (pid_file) {
     FILE * f = fopen(pid_file, "w");

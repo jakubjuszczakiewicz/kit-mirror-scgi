@@ -7,7 +7,7 @@
 #define VERSION_MAJOR 1
 #define VERSION_MINOR 0
 #define VERSION_PATCH 0
-#define VERSION_SUBSTR "-rc1"
+#define VERSION_SUBSTR ""
 
 #define STR(s) #s
 #define MAKE_VER(ma, mi, pa, st) (STR(ma) "." STR(mi) "." STR(pa) st)
