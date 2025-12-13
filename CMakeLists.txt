@@ -12,9 +12,12 @@ set(SOURCE_FILES
   src/version.c
   src/common.c
   src/xattr.c
+  src/strs.c
 )
 
 set(XATTR_OS "NONE" CACHE STRING "OS (Linux/FreeBSD) with xattr support")
+
+set(WITH_TESTS TRUE CACHE BOOL true)
 
 if (XATTR_OS STREQUAL "Linux")
 add_definitions(-DXATTR_LINUX)
@@ -41,3 +44,9 @@ add_definitions(-DNEED_ALLOCA_INCLUDE)
 endif()
 
 add_executable(${PROJECT_NAME} ${SOURCE_FILES})
+install(TARGETS ${PROJECT_NAME} RUNTIME DESTINATION bin)
+
+if (${WITH_TESTS})
+  include(CTest)
+  add_subdirectory(tests)
+endif()

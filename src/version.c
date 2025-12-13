@@ -3,10 +3,11 @@
  */
 
 #include "version.h"
+#include <string.h>
 
 #define VERSION_MAJOR 1
 #define VERSION_MINOR 0
-#define VERSION_PATCH 0
+#define VERSION_PATCH 1
 #define VERSION_SUBSTR ""
 
 #define STR(s) #s
@@ -15,4 +16,5 @@
 #define VERSION_STR MAKE_VER(VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH, VERSION_SUBSTR)
 
 uint16_t const version[3] = { VERSION_MAJOR, VERSION_MINOR, VERSION_PATCH };
+const size_t version_str_len = strlen(VERSION_STR);
 const char * version_str = VERSION_STR;

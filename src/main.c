@@ -26,6 +26,7 @@
 #include "version.h"
 #include "xattr.h"
 #include "common.h"
+#include "strs.h"
 
 #define MAX_PARALLEL_REQUESTS 1024
 #define MAX_URI_LENGTH 1024
@@ -115,10 +116,6 @@
                                     "</body>"\
                                   "</html>"
 
-#define URLENCODE_RESERVED      "!*'();:@&=+$,/?#[]"
-#define URLENCODE_UNSAFE        " \"<>#%{}|\\^~"
-#define URLENCODE_ESCAPE_CHARS  URLENCODE_RESERVED URLENCODE_UNSAFE
-
 #ifdef HAVE_LOGS
 #ifndef PRINTF_LOG
 #define PRINTF_LOG(format, ...) if (printf_log_ptr) { printf_log_ptr(format, __VA_ARGS__); }
@@ -168,8 +165,6 @@ struct request_desc
 
 const char * domain_valid_char =
     "abcdefghijklmnopqrstuvwxyz0123456789.-ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-
-const char HEX[] = "0123456789ABCDEF";
 
 volatile int end_now;
 
@@ -512,39 +507,6 @@ static int response_dir(struct request_desc * desc, const char * path)
   return 0;
 }
 
-static size_t urlencode_strlen(const char * input, size_t len)
-{
-  size_t out = 0;
-  for (size_t i = 0; i < len; i++) {
-    char ch = input[i];
-    if ((ch < ' ') || (ch > 127) || (strchr(URLENCODE_ESCAPE_CHARS, ch)))
-      out += 3;
-    else
-      out++;
-  }
-
-  return out;
-}
-
-static size_t urlencode(char * output, const char * input, size_t len)
-{
-  size_t out = 0;
-  for (size_t i = 0; i < len; i++) {
-    char ch = input[i];
-    if ((ch < ' ') || (ch > 127) || (strchr(URLENCODE_ESCAPE_CHARS, ch))) {
-      output[out] = '%';
-      output[out + 1] = HEX[(ch >> 4) & 0x0F];
-      output[out + 2] = HEX[ch & 0x0F];
-      out += 3;
-    } else {
-      output[out] = ch;
-      out++;
-    }
-  }
-
-  return out;
-}
-
 static int response_not_modified(struct request_desc * desc, const char * path,
     const char * mime, const char * etag)
 {
@@ -570,35 +532,6 @@ static int response_not_modified(struct request_desc * desc, const char * path,
   return 0;
 }
 
-static void check_dir(const char * dirname)
-{
-  size_t str_len = strlen(dirname);
-  char * str = alloca(str_len + 1);
-  memcpy(str, dirname, str_len);
-  str[str_len] = 0;
-
-  char * pos = strrchr(str, '/');
-  size_t counter = 0;
-  struct stat st;
-
-  while (pos > str) {
-    *pos = 0;
-
-    int r = stat(str, &st);
-    if (r == 0)
-      break;
-    counter++;
-    pos = strrchr(str, '/');
-  }
-
-  mode_t m = S_IRWXU | S_IXGRP | S_IRGRP;
-  for (; counter > 0; counter--) {
-    str[strlen(str)] = '/';
-    if (mkdir(str, m) < 0)
-      break;
-  }
-}
-
 static int is_dir(const char * path)
 {
   struct stat st;
@@ -608,36 +541,6 @@ static int is_dir(const char * path)
   if ((st.st_mode & S_IFMT) == S_IFDIR)
     return 0;
   return 1;
-}
-
-static void canonize_path(char * output, const char * input)
-{
-  char * ptr = output;
-  if (*input != '/')
-    *ptr++ = '/';
-
-  while (*input) {
-    if (*input == '/') {
-      if (strcmp(input, "/./") == 0) {
-        input += 2;
-      } else if (strcmp(input, "/../") == 0) {
-        input += 3;
-        while ((ptr > output) && (*(ptr - 1) != '/'))
-          ptr--;
-        continue;
-      } else if (strcmp(input, "/.") == 0) {
-        output[0] = 0;
-        output[1] = 0;
-        return;
-      } else if (*ptr == '/') {
-        input++;
-        continue;
-      }
-    }
-    *ptr++ = *input++;
-  }
-
-  *ptr = 0;
 }
 
 static int choose_file_or_dir(struct request_desc * desc)
@@ -699,49 +602,6 @@ static int response_file(struct request_desc * desc)
   return choose_file_or_dir(desc);
 }
 
-static int ascii_str_icmp(const char * a, const char * b)
-{
-  while (*a && *b) {
-    char ach = *a;
-    char bch = *b;
-
-    if (ach == bch) {
-      a++;
-      b++;
-      continue;
-    }
-
-    if ((ach >= 'a') && (ach <= 'z'))
-      a -= 'a' - 'Z';
-    if ((bch >= 'a') && (bch <= 'z'))
-      b -= 'a' - 'Z';
-
-    if (ach == bch) {
-      a++;
-      b++;
-      continue;
-    }
-
-    break;
-  }
-
-  return *a - *b;
-}
-
-static int check_have_dot_file(const char * uri, size_t len)
-{
-  for (size_t i = 0; i < len; i++) {
-    if (uri[i] == '/') {
-      if (i + 1 < len) {
-        if (uri[i + 1] == '.')
-          return -1;
-      }
-    }
-  }
-
-  return 0;
-}
-
 static int process_header_content_length(struct request_desc * desc,
     const char * value)
 {
@@ -800,6 +660,8 @@ static int process_header_request_uri(struct request_desc * desc,
         return -1;
       i += 2;
       str[o] = x;
+    } else if (value[i] == '+') {
+      str[o] = ' ';
     } else {
       str[o] = value[i];
     }
